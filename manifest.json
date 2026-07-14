@@ -1,0 +1,14 @@
+{
+  "name": "Red-Day Breakout Scanner",
+  "short_name": "BreakoutScan",
+  "description": "Binance USDT prev-day red-candle high breakout scanner with Telegram alerts",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0a0e0f",
+  "theme_color": "#0a0e0f",
+  "orientation": "any",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Red-Day Breakout Scanner</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a0e0f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0a0e0f;
+    --panel:#0f1517;
+    --panel2:#131a1c;
+    --line:#1e2a2d;
+    --text:#d7e0e0;
+    --dim:#6b7c7f;
+    --green:#3ddc84;
+    --red:#ef4d5e;
+    --amber:#e0a83e;
+    --mono: 'JetBrains Mono','SF Mono',Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--mono);}
+  #app{padding:18px 22px 60px;max-width:1400px;margin:0 auto;}
+
+  .topbar{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px;flex-wrap:wrap;gap:10px;}
+  .brand{display:flex;align-items:baseline;gap:10px;}
+  .brand .mark{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.8s infinite;flex:none;}
+  .brand h1{font-size:15px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;margin:0;}
+  .brand small{color:var(--dim);font-size:11px;letter-spacing:.04em;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+
+  .stat{color:var(--dim);font-size:11px;text-align:right;}
+  .stat b{color:var(--text);font-weight:600;}
+
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:14px;}
+  .controls label{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:4px;}
+  .field{display:flex;flex-direction:column;}
+  select,input[type=text],input[type=number]{
+    background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    font-family:var(--mono);font-size:12px;padding:6px 8px;border-radius:4px;outline:none;
+  }
+  select:focus,input:focus{border-color:var(--green);}
+  .btn{
+    font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.03em;
+    background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    padding:8px 16px;border-radius:4px;cursor:pointer;text-transform:uppercase;
+  }
+  .btn:hover{border-color:var(--dim);}
+  .btn.go{background:var(--green);color:#04180c;border-color:var(--green);}
+  .btn.go:hover{filter:brightness(1.08);}
+  .btn.stop{background:var(--red);color:#210408;border-color:var(--red);}
+  .btn.ghost{background:transparent;}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  .spacer{flex:1;}
+
+  .progress-wrap{height:3px;background:var(--line);border-radius:2px;overflow:hidden;margin-bottom:14px;}
+  .progress-bar{height:100%;background:var(--green);width:0%;transition:width .25s;}
+
+  .panel-title{display:flex;justify-content:space-between;align-items:center;margin:20px 0 8px;}
+  .panel-title h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0;font-weight:600;}
+  .count-pill{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:2px 10px;font-size:11px;color:var(--dim);}
+
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  thead th{
+    text-align:left;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.05em;
+    font-size:10px;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);
+  }
+  tbody td{padding:8px 10px;border-bottom:1px solid var(--line);}
+  tbody tr:hover{background:var(--panel2);}
+  tbody tr.hit{animation:flash 1.4s ease-out 2;}
+  @keyframes flash{0%{background:rgba(61,220,132,.28);}100%{background:transparent;}}
+  .sym{font-weight:600;letter-spacing:.02em;}
+  .tag{display:inline-block;padding:1px 7px;border-radius:3px;font-size:10px;letter-spacing:.04em;text-transform:uppercase;}
+  .tag.watch{color:var(--dim);border:1px solid var(--line);}
+  .tag.broke{color:#04180c;background:var(--green);font-weight:700;}
+  .num{font-variant-numeric:tabular-nums;}
+  .up{color:var(--green);}
+  .down{color:var(--red);}
+  a.chart-link{color:var(--dim);text-decoration:none;border-bottom:1px dotted var(--dim);}
+  a.chart-link:hover{color:var(--text);}
+
+  #empty{color:var(--dim);font-size:12px;padding:30px 10px;text-align:center;border:1px dashed var(--line);border-radius:6px;}
+  #log{color:var(--dim);font-size:11px;margin-top:18px;line-height:1.6;max-height:140px;overflow-y:auto;border-top:1px solid var(--line);padding-top:10px;}
+  #log div span.t{color:var(--dim);}
+  #log div span.b{color:var(--green);}
+
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark" id="pulseDot"></div>
+      <div>
+        <h1>Red-Day Breakout Scanner</h1><br>
+        <small>Binance USDT perp/spot &middot; prev-day red-candle high break &middot; 5m / 15m</small>
+      </div>
+    </div>
+    <div class="stat">
+      <div>last scan: <b id="lastScan">--</b></div>
+      <div>symbols: <b id="symCount">0</b> &middot; scanned: <b id="scannedCount">0</b></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="field">
+      <label>Timeframe</label>
+      <select id="tfSelect">
+        <option value="both">5m + 15m</option>
+        <option value="5m">5m only</option>
+        <option value="15m">15m only</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Scan every</label>
+      <select id="intervalSelect">
+        <option value="30">30s</option>
+        <option value="60" selected>60s</option>
+        <option value="120">2m</option>
+        <option value="300">5m</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Market</label>
+      <select id="marketSelect">
+        <option value="all">All USDT pairs</option>
+        <option value="major">Majors only (top ~60 by name)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Filter symbol</label>
+      <input type="text" id="filterInput" placeholder="e.g. BTC" />
+    </div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <button class="btn go" id="startBtn">Start scanning</button>
+    </div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <button class="btn stop" id="stopBtn" disabled>Stop</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <button class="btn ghost" id="soundBtn">🔊 Sound: on</button>
+    </div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <button class="btn ghost" id="notifBtn">🔔 Enable desktop alerts</button>
+    </div>
+    <div class="field">
+      <label>Telegram Bot Token</label>
+      <input type="text" id="tgToken" value="" placeholder="123456:ABC-DEF..." style="width:180px;" />
+    </div>
+    <div class="field">
+      <label>Telegram Chat ID</label>
+      <input type="text" id="tgChatId" value="" placeholder="e.g. 987654321" style="width:120px;" />
+    </div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <button class="btn ghost" id="tgBtn">📨 Telegram: on</button>
+    </div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <button class="btn ghost" id="tgTestBtn">Test msg</button>
+    </div>
+  </div>
+
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+
+  <div class="panel-title">
+    <h2>Breakouts</h2>
+    <span class="count-pill" id="breakoutCount">0</span>
+  </div>
+  <div id="breakoutTableWrap">
+    <div id="emptyBreakouts" class="empty" style="color:var(--dim);font-size:12px;padding:20px 10px;text-align:center;border:1px dashed var(--line);border-radius:6px;">
+      No breakouts yet. Click "Start scanning" — coins whose 5m/15m candle breaks above the previous red day's high will appear here.
+    </div>
+    <table id="breakoutTable" style="display:none;">
+      <thead><tr>
+        <th>Symbol</th><th>TF</th><th>Prev Day High</th><th>Break Price</th><th>Break Time</th><th>Now</th><th>Chart</th>
+      </tr></thead>
+      <tbody id="breakoutBody"></tbody>
+    </table>
+  </div>
+
+  <div class="panel-title">
+    <h2>Watchlist (previous day red, high not yet broken)</h2>
+    <span class="count-pill" id="watchCount">0</span>
+  </div>
+  <div id="watchTableWrap">
+    <div id="emptyWatch" class="empty" style="color:var(--dim);font-size:12px;padding:20px 10px;text-align:center;border:1px dashed var(--line);border-radius:6px;">
+      Nothing loaded yet.
+    </div>
+    <table id="watchTable" style="display:none;">
+      <thead><tr>
+        <th>Symbol</th><th>Prev Day Open</th><th>Prev Day Close</th><th>Prev Day High</th><th>Last Price</th><th>Distance to break</th>
+      </tr></thead>
+      <tbody id="watchBody"></tbody>
+    </table>
+  </div>
+
+  <div id="log"></div>
+</div>
+
+<script>
+const API = "https://api.binance.com/api/v3";
+const MAJOR_HINTS = ["BTC","ETH","BNB","SOL","XRP","ADA","DOGE","AVAX","DOT","LINK","MATIC","LTC","TRX","SHIB","ATOM","UNI","ETC","XLM","NEAR","APT","ARB","OP","FIL","INJ","SUI","TIA","RUNE","AAVE","MKR","SAND","MANA","GALA","FTM","ALGO","VET","EOS","XTZ","THETA","AXS","CHZ","ENJ","1INCH","COMP","SNX","CRV","YFI","ZEC","DASH","NEO","IOTA","KSM","WAVES","ZIL","BAT","QTUM","OMG","ICX","ONT","STORJ","SKL","ANKR"];
+
+let symbols = [];          // list of {symbol}
+let state = {};            // symbol -> { prevHigh, prevRed, prevOpen, prevClose, price, breakout5m, breakout15m, dayKey }
+let scanning = false;
+let scanTimer = null;
+let soundOn = true;
+let notifOn = false;
+let tgOn = true;
+let currentDayKey = null;
+
+function log(msg, cls){
+  const el = document.getElementById('log');
+  const d = document.createElement('div');
+  const t = new Date().toLocaleTimeString();
+  d.innerHTML = `<span class="t">[${t}]</span> <span class="${cls||''}">${msg}</span>`;
+  el.prepend(d);
+  while(el.children.length > 60) el.removeChild(el.lastChild);
+}
+
+function beep(){
+  if(!soundOn) return;
+  try{
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+0.35);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime+0.4);
+    setTimeout(()=>{ ctx.close(); }, 500);
+  }catch(e){}
+}
+
+function notify(title, body){
+  if(notifOn && Notification.permission === 'granted'){
+    try{ new Notification(title, {body}); }catch(e){}
+  }
+}
+
+async function sendTelegram(text){
+  if(!tgOn) return;
+  const token = document.getElementById('tgToken').value.trim();
+  const chatId = document.getElementById('tgChatId').value.trim();
+  if(!token || !chatId) return;
+  try{
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' })
+    });
+    if(!res.ok){
+      const err = await res.json().catch(()=>({}));
+      log('Telegram error: '+(err.description || res.status), 'down');
+    }
+  }catch(e){
+    log('Telegram send failed: '+e.message, 'down');
+  }
+}
+
+async function fetchJSON(url){
+  const res = await fetch(url);
+  if(!res.ok) throw new Error('http '+res.status);
+  return res.json();
+}
+
+async function loadSymbols(){
+  const info = await fetchJSON(`${API}/exchangeInfo`);
+  const marketMode = document.getElementById('marketSelect').value;
+  let list = info.symbols.filter(s =>
+    s.quoteAsset === 'USDT' &&
+    s.status === 'TRADING' &&
+    s.isSpotTradingAllowed &&
+    !/UP$|DOWN$|BULL$|BEAR$/.test(s.baseAsset)
+  ).map(s => s.symbol);
+
+  if(marketMode === 'major'){
+    list = list.filter(sym => MAJOR_HINTS.some(h => sym === h+'USDT'));
+  }
+  symbols = list;
+  document.getElementById('symCount').textContent = symbols.length;
+  log(`Loaded ${symbols.length} USDT symbols.`);
+}
+
+// concurrency-limited batch runner
+async function runBatched(items, worker, concurrency, onProgress){
+  let idx = 0, done = 0;
+  const results = new Array(items.length);
+  async function next(){
+    while(idx < items.length){
+      const my = idx++;
+      try{ results[my] = await worker(items[my]); }
+      catch(e){ results[my] = null; }
+      done++;
+      if(onProgress) onProgress(done, items.length);
+    }
+  }
+  const workers = Array.from({length: concurrency}, next);
+  await Promise.all(workers);
+  return results;
+}
+
+function todayKeyUTC(){
+  const d = new Date();
+  return `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
+}
+
+async function refreshDaily(symbol){
+  // limit 2: [ -2 ] = previous completed day, [ -1 ] = today (incomplete)
+  const k = await fetchJSON(`${API}/klines?symbol=${symbol}&interval=1d&limit=2`);
+  if(k.length < 2) return null;
+  const prev = k[k.length-2];
+  const open = parseFloat(prev[1]), high = parseFloat(prev[2]), close = parseFloat(prev[4]);
+  return { open, high, close, red: close < open };
+}
+
+async function refreshIntraday(symbol, tf){
+  const k = await fetchJSON(`${API}/klines?symbol=${symbol}&interval=${tf}&limit=6`);
+  return k.map(c => ({ openTime:c[0], high:parseFloat(c[2]), close:parseFloat(c[4]) }));
+}
+
+function ensureState(symbol){
+  if(!state[symbol]) state[symbol] = { prevHigh:null, prevOpen:null, prevClose:null, prevRed:false, price:null, breakout5m:null, breakout15m:null, dayKey:null };
+  return state[symbol];
+}
+
+async function processSymbol(symbol, tfMode){
+  const st = ensureState(symbol);
+
+  if(st.dayKey !== currentDayKey){
+    const d = await refreshDaily(symbol);
+    if(!d) return;
+    st.prevHigh = d.high; st.prevOpen = d.open; st.prevClose = d.close; st.prevRed = d.red;
+    st.dayKey = currentDayKey;
+    st.breakout5m = null; st.breakout15m = null;
+  }
+
+  if(!st.prevRed) return; // only track red previous days
+
+  const tfs = tfMode === 'both' ? ['5m','15m'] : [tfMode];
+  for(const tf of tfs){
+    const candles = await refreshIntraday(symbol, tf);
+    if(!candles.length) continue;
+    st.price = candles[candles.length-1].close;
+
+    const key = tf === '5m' ? 'breakout5m' : 'breakout15m';
+    if(!st[key]){
+      // find earliest candle today that closed above prevHigh
+      const breakCandle = candles.find(c => c.high > st.prevHigh);
+      if(breakCandle){
+        st[key] = { price: breakCandle.high, time: new Date(breakCandle.openTime) };
+        return { symbol, tf, breakout: st[key] };
+      }
+    }
+  }
+}
+
+function renderTables(){
+  const filter = document.getElementById('filterInput').value.trim().toUpperCase();
+  const breakoutBody = document.getElementById('breakoutBody');
+  const watchBody = document.getElementById('watchBody');
+  breakoutBody.innerHTML = '';
+  watchBody.innerHTML = '';
+
+  let breakoutRows = [];
+  let watchRows = [];
+
+  for(const symbol of Object.keys(state)){
+    if(filter && !symbol.includes(filter)) continue;
+    const st = state[symbol];
+    if(!st.prevRed) continue;
+
+    ['5m','15m'].forEach(tf => {
+      const key = tf === '5m' ? 'breakout5m' : 'breakout15m';
+      if(st[key]){
+        breakoutRows.push({symbol, tf, st});
+      }
+    });
+
+    if(!st.breakout5m && !st.breakout15m){
+      watchRows.push({symbol, st});
+    }
+  }
+
+  breakoutRows.sort((a,b) => b.st[a.tf==='5m'?'breakout5m':'breakout15m'].time - a.st[b.tf==='5m'?'breakout5m':'breakout15m'].time);
+
+  document.getElementById('breakoutCount').textContent = breakoutRows.length;
+  document.getElementById('watchCount').textContent = watchRows.length;
+  document.getElementById('emptyBreakouts').style.display = breakoutRows.length ? 'none' : 'block';
+  document.getElementById('breakoutTable').style.display = breakoutRows.length ? 'table' : 'none';
+  document.getElementById('emptyWatch').style.display = watchRows.length ? 'none' : 'block';
+  document.getElementById('watchTable').style.display = watchRows.length ? 'table' : 'none';
+
+  for(const r of breakoutRows){
+    const b = r.st[r.tf==='5m'?'breakout5m':'breakout15m'];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="sym">${r.symbol}</td>
+      <td><span class="tag broke">${r.tf}</span></td>
+      <td class="num">${fmt(r.st.prevHigh)}</td>
+      <td class="num up">${fmt(b.price)}</td>
+      <td>${b.time.toLocaleTimeString()}</td>
+      <td class="num">${fmt(r.st.price)}</td>
+      <td><a class="chart-link" target="_blank" href="https://www.binance.com/en/trade/${r.symbol}">Open ↗</a></td>
+    `;
+    breakoutBody.appendChild(tr);
+  }
+
+  for(const r of watchRows){
+    const dist = r.st.price ? (((r.st.prevHigh - r.st.price) / r.st.price) * 100) : null;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="sym">${r.symbol}</td>
+      <td class="num">${fmt(r.st.prevOpen)}</td>
+      <td class="num down">${fmt(r.st.prevClose)}</td>
+      <td class="num">${fmt(r.st.prevHigh)}</td>
+      <td class="num">${r.st.price ? fmt(r.st.price) : '--'}</td>
+      <td class="num">${dist !== null ? dist.toFixed(2)+'%' : '--'}</td>
+    `;
+    watchBody.appendChild(tr);
+  }
+}
+
+function fmt(n){
+  if(n === null || n === undefined) return '--';
+  if(n >= 1000) return n.toLocaleString(undefined,{maximumFractionDigits:2});
+  if(n >= 1) return n.toFixed(4);
+  return n.toPrecision(4);
+}
+
+async function scanCycle(){
+  currentDayKey = todayKeyUTC();
+  const tfMode = document.getElementById('tfSelect').value;
+  const progressBar = document.getElementById('progressBar');
+  document.getElementById('scannedCount').textContent = '0 / '+symbols.length;
+  progressBar.style.width = '0%';
+
+  const newBreakouts = [];
+  await runBatched(symbols, async (symbol) => {
+    const res = await processSymbol(symbol, tfMode);
+    if(res) newBreakouts.push(res);
+  }, 8, (done, total) => {
+    document.getElementById('scannedCount').textContent = `${done} / ${total}`;
+    progressBar.style.width = (done/total*100).toFixed(0)+'%';
+  });
+
+  renderTables();
+
+  if(newBreakouts.length){
+    beep();
+    for(const b of newBreakouts){
+      log(`<span class="b">BREAKOUT</span> ${b.symbol} (${b.tf}) broke prev-day red high @ ${fmt(b.breakout.price)}`, '');
+      notify('Breakout: '+b.symbol, `${b.symbol} ${b.tf} broke previous red day high at ${fmt(b.breakout.price)}`);
+      sendTelegram(`🟢 <b>BREAKOUT</b>\nSymbol: <b>${b.symbol}</b>\nTF: ${b.tf}\nPrev Day High: ${fmt(state[b.symbol].prevHigh)}\nBreak Price: ${fmt(b.breakout.price)}\nTime: ${b.breakout.time.toLocaleTimeString()}\nhttps://www.binance.com/en/trade/${b.symbol}`);
+      const rows = document.querySelectorAll('#breakoutBody tr');
+      // flash newest additions
+    }
+    document.querySelectorAll('#breakoutBody tr').forEach((tr,i) => { if(i < newBreakouts.length) tr.classList.add('hit'); });
+  }
+
+  document.getElementById('lastScan').textContent = new Date().toLocaleTimeString();
+}
+
+async function startScanning(){
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  startBtn.disabled = true; stopBtn.disabled = false;
+  scanning = true;
+
+  try{
+    if(!symbols.length){
+      log('Loading symbol list…');
+      await loadSymbols();
+    }
+    log('Starting scan loop…');
+    await scanCycle();
+  }catch(e){
+    log('Error: '+e.message);
+  }
+
+  const intervalSec = parseInt(document.getElementById('intervalSelect').value, 10);
+  scanTimer = setInterval(async () => {
+    if(!scanning) return;
+    try{ await scanCycle(); }
+    catch(e){ log('Scan error: '+e.message); }
+  }, intervalSec*1000);
+}
+
+function stopScanning(){
+  scanning = false;
+  clearInterval(scanTimer);
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+  log('Scanning stopped.');
+}
+
+document.getElementById('startBtn').addEventListener('click', startScanning);
+document.getElementById('stopBtn').addEventListener('click', stopScanning);
+document.getElementById('filterInput').addEventListener('input', renderTables);
+document.getElementById('soundBtn').addEventListener('click', (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? '🔊 Sound: on' : '🔇 Sound: off';
+});
+document.getElementById('notifBtn').addEventListener('click', async (e) => {
+  if(!('Notification' in window)){ log('Desktop notifications not supported in this browser.'); return; }
+  const perm = await Notification.requestPermission();
+  notifOn = perm === 'granted';
+  e.target.textContent = notifOn ? '🔔 Alerts: on' : '🔔 Enable desktop alerts';
+});
+document.getElementById('marketSelect').addEventListener('change', () => { symbols = []; });
+document.getElementById('tgBtn').addEventListener('click', (e) => {
+  const token = document.getElementById('tgToken').value.trim();
+  const chatId = document.getElementById('tgChatId').value.trim();
+  if(!token || !chatId){
+    log('Enter Telegram Bot Token and Chat ID first.', 'down');
+    return;
+  }
+  tgOn = !tgOn;
+  e.target.textContent = tgOn ? '📨 Telegram: on' : '📨 Telegram: off';
+  log(tgOn ? 'Telegram alerts enabled.' : 'Telegram alerts disabled.');
+});
+document.getElementById('tgTestBtn').addEventListener('click', async () => {
+  const wasOn = tgOn;
+  tgOn = true;
+  await sendTelegram('✅ Test message from Red-Day Breakout Scanner.');
+  tgOn = wasOn;
+  log('Test message sent (check Telegram).');
+});
+
+// ---- Settings persistence (localStorage) ----
+const SETTINGS_KEY = 'breakoutScannerSettings_v1';
+
+function saveSettings(){
+  try{
+    const settings = {
+      tgToken: document.getElementById('tgToken').value.trim(),
+      tgChatId: document.getElementById('tgChatId').value.trim(),
+      tf: document.getElementById('tfSelect').value,
+      interval: document.getElementById('intervalSelect').value,
+      market: document.getElementById('marketSelect').value,
+      soundOn,
+      tgOn
+    };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }catch(e){ /* storage unavailable, ignore */ }
+}
+
+function loadSettings(){
+  try{
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if(!raw) return;
+    const s = JSON.parse(raw);
+    if(s.tgToken) document.getElementById('tgToken').value = s.tgToken;
+    if(s.tgChatId) document.getElementById('tgChatId').value = s.tgChatId;
+    if(s.tf) document.getElementById('tfSelect').value = s.tf;
+    if(s.interval) document.getElementById('intervalSelect').value = s.interval;
+    if(s.market) document.getElementById('marketSelect').value = s.market;
+    if(typeof s.soundOn === 'boolean'){
+      soundOn = s.soundOn;
+      document.getElementById('soundBtn').textContent = soundOn ? '🔊 Sound: on' : '🔇 Sound: off';
+    }
+    if(typeof s.tgOn === 'boolean'){
+      tgOn = s.tgOn;
+      document.getElementById('tgBtn').textContent = tgOn ? '📨 Telegram: on' : '📨 Telegram: off';
+    }
+    if(s.tgToken && s.tgChatId) log('Loaded saved settings (Telegram credentials restored from this device).');
+  }catch(e){ /* ignore corrupt data */ }
+}
+
+// Save whenever relevant fields change
+['tgToken','tgChatId','tfSelect','intervalSelect','marketSelect'].forEach(id => {
+  document.getElementById(id).addEventListener('change', saveSettings);
+});
+document.getElementById('tgToken').addEventListener('input', saveSettings);
+document.getElementById('tgChatId').addEventListener('input', saveSettings);
+
+// Wrap existing toggle buttons so their state gets saved too
+document.getElementById('soundBtn').addEventListener('click', saveSettings);
+document.getElementById('tgBtn').addEventListener('click', saveSettings);
+
+loadSettings();
+
+log('Ready. Choose timeframe + scan interval, then click Start scanning.');
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
